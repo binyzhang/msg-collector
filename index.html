@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="消息箱">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<title>消息收集箱</title>
+<style>
+/* ---- Reset & Base ---- */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1e293b;background:#f1f5f9;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+input,textarea,button{font:inherit;color:inherit}
+a{color:#3B82F6;text-decoration:none}
+
+/* ---- App Shell ---- */
+.app{display:flex;flex-direction:column;height:100%;max-width:480px;margin:0 auto;background:#f8fafc;position:relative}
+@media(min-width:481px){.app{border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;box-shadow:0 0 20px rgba(0,0,0,.05)}}
+
+/* ---- Header ---- */
+.header{flex-shrink:0;display:flex;align-items:center;justify-content:center;height:52px;padding:0 16px;background:#fff;border-bottom:1px solid #e2e8f0;position:relative;z-index:10}
+.header h1{font-size:17px;font-weight:600;letter-spacing:.3px}
+.header .badge{position:absolute;right:12px;font-size:11px;background:#e0e7ff;color:#4f46e5;padding:2px 8px;border-radius:10px;font-weight:500}
+
+/* ---- View Container ---- */
+.view-container{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.view{display:none;height:100%;flex-direction:column}
+.view.active{display:flex}
+
+/* ---- Inbox View ---- */
+.inbox-input-area{flex-shrink:0;padding:12px 16px;background:#fff;border-bottom:1px solid #e2e8f0}
+.inbox-input-area textarea{width:100%;min-height:72px;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;resize:none;font-size:15px;outline:none;transition:border-color .15s;background:#fff}
+.inbox-input-area textarea:focus{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.inbox-input-area textarea::placeholder{color:#94a3b8}
+.inbox-input-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.inbox-input-row input{flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;outline:none}
+.inbox-input-row input:focus{border-color:#3B82F6}
+.inbox-input-row input::placeholder{color:#94a3b8}
+.btn-primary{flex-shrink:0;padding:8px 20px;background:#3B82F6;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer;transition:background .15s}
+.btn-primary:active{background:#2563eb}
+.btn-primary:disabled{opacity:.5;cursor:default}
+
+.inbox-list-area{flex:1;overflow-y:auto;padding:8px 0}
+.inbox-list-area .section-title{padding:8px 16px 4px;font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.5px}
+
+/* ---- History View ---- */
+.history-search-area{flex-shrink:0;padding:12px 16px;background:#fff;border-bottom:1px solid #e2e8f0}
+.history-search-area input{width:100%;padding:9px 12px 9px 36px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;outline:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") 12px 50% no-repeat;background-size:16px}
+.history-search-area input:focus{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.history-list-area{flex:1;overflow-y:auto;padding:8px 0}
+
+/* ---- Settings View ---- */
+.settings-area{flex:1;overflow-y:auto;padding:16px}
+.settings-section{margin-bottom:20px}
+.settings-section h3{font-size:13px;font-weight:600;color:#64748b;margin-bottom:10px;padding-left:4px}
+.settings-card{background:#fff;border-radius:10px;border:1px solid #e2e8f0;overflow:hidden}
+.settings-card .card-item{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #f1f5f9}
+.settings-card .card-item:last-child{border-bottom:none}
+.card-item .label{font-size:14px;color:#334155}
+.card-item .value{font-size:14px;color:#64748b;font-weight:500}
+.card-item .btn-sm{padding:6px 14px;background:#3B82F6;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;font-weight:500}
+.card-item .btn-sm:active{background:#2563eb}
+.card-item .btn-sm-outline{padding:6px 14px;background:transparent;color:#64748b;border:1px solid #d1d5db;border-radius:6px;font-size:13px;cursor:pointer}
+.card-item .btn-sm-outline:active{background:#f1f5f9}
+.card-item .btn-danger{padding:6px 14px;background:#ef4444;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer}
+.card-item .btn-danger:active{background:#dc2626}
+.settings-form{padding:16px}
+.settings-form .field{margin-bottom:12px}
+.settings-form .field:last-child{margin-bottom:0}
+.settings-form label{display:block;font-size:13px;font-weight:500;color:#475569;margin-bottom:4px}
+.settings-form input{width:100%;padding:9px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;outline:none}
+.settings-form input:focus{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.settings-form .btn-row{display:flex;gap:8px;margin-top:12px}
+.settings-form .btn-row .btn-primary{flex:1}
+.settings-form .hint{font-size:12px;color:#94a3b8;margin-top:6px;padding:8px 12px;background:#f8fafc;border-radius:6px;border:1px dashed #e2e8f0}
+.settings-form .hint code{font-family:inherit;background:#e2e8f0;padding:1px 5px;border-radius:3px;font-size:11px}
+
+/* ---- Message Items ---- */
+.msg-item{padding:10px 16px;border-bottom:1px solid #f1f5f9;transition:background .1s;position:relative}
+.msg-item:active{background:#f8fafc}
+.msg-time{font-size:12px;color:#94a3b8;margin-bottom:2px}
+.msg-source{font-size:12px;color:#3B82F6;font-weight:500;margin-bottom:2px}
+.msg-content{font-size:14px;color:#1e293b;line-height:1.6;word-break:break-word;white-space:pre-wrap}
+.msg-actions{display:flex;align-items:center;gap:8px;margin-top:6px}
+
+.badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500}
+.badge-ok{background:#dcfce7;color:#16a34a}
+.badge-pending{background:#f1f5f9;color:#94a3b8}
+
+.btn-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;color:#94a3b8;transition:all .1s}
+.btn-icon:active{background:#f1f5f9;color:#64748b}
+
+/* ---- Date Group ---- */
+.date-group{padding-top:4px}
+.date-label{font-size:12px;font-weight:600;color:#64748b;padding:8px 16px 4px;letter-spacing:.3px}
+
+/* ---- Empty State ---- */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center}
+.empty-state svg{margin-bottom:12px;opacity:.4}
+.empty-state p{font-size:15px;color:#94a3b8;margin-bottom:4px}
+.empty-state .hint{font-size:13px;color:#cbd5e1}
+
+/* ---- Bottom Tabs ---- */
+.bottom-nav{flex-shrink:0;display:flex;background:#fff;border-top:1px solid #e2e8f0;padding-bottom:env(safe-area-inset-bottom,0);z-index:10}
+.tab-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:52px;border:none;background:transparent;cursor:pointer;color:#94a3b8;font-size:11px;font-weight:500;transition:color .1s;-webkit-tap-highlight-color:transparent}
+.tab-btn svg{width:22px;height:22px}
+.tab-btn.active{color:#3B82F6}
+.tab-btn:active{background:#f8fafc}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>消息收集箱</h1>
+    <span class="badge" id="header-count">0 条</span>
+  </div>
+
+  <!-- Views -->
+  <div class="view-container">
+
+    <!-- 收件箱 -->
+    <div class="view active" id="view-inbox">
+      <div class="inbox-input-area">
+        <textarea id="msg-input" placeholder="粘贴微信消息到这里…" rows="3"></textarea>
+        <div class="inbox-input-row">
+          <input id="msg-source" type="text" placeholder="来源（选填，如：张三）">
+          <button class="btn-primary" onclick="app.saveMessage()">保存</button>
+        </div>
+      </div>
+      <div class="inbox-list-area" id="inbox-list">
+        <div class="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <p>暂无消息</p>
+          <p class="hint">在上方输入框粘贴消息后保存</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 历史记录 -->
+    <div class="view" id="view-history">
+      <div class="history-search-area">
+        <input id="history-search" type="search" placeholder="搜索消息内容或来源…">
+      </div>
+      <div class="history-list-area" id="history-list">
+        <div class="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <p>暂无历史消息</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设置 -->
+    <div class="view" id="view-settings">
+      <div class="settings-area">
+
+        <div class="settings-section">
+          <h3>数据操作</h3>
+          <div class="settings-card">
+            <div class="card-item">
+              <span class="label">导出为 Excel</span>
+              <button class="btn-sm" onclick="app.handleExportExcel()">导出</button>
+            </div>
+            <div class="card-item">
+              <span class="label">导出为 CSV</span>
+              <button class="btn-sm-outline" onclick="app.handleExportCSV()">导出</button>
+            </div>
+            <div class="card-item">
+              <span class="label">清空所有数据</span>
+              <button class="btn-danger" onclick="app.handleClearAll()">清空</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>云端同步（API 对接）</h3>
+          <div class="settings-card">
+            <div class="settings-form">
+              <div class="field">
+                <label>API 端点地址</label>
+                <input id="api-endpoint" type="url" placeholder="如：https://docs.qq.com/api/...">
+              </div>
+              <div class="field">
+                <label>API Key / Token</label>
+                <input id="api-key" type="password" placeholder="填入你的 API 密钥">
+              </div>
+              <div class="btn-row">
+                <button class="btn-primary" onclick="app.handleSaveApiConfig()">保存配置</button>
+                <button class="btn-sm-outline" onclick="app.handleTestApi()">测试连接</button>
+              </div>
+              <div class="hint">
+                此为占位接口。提供金山文档或腾讯文档的 API 信息后可实现自动同步。
+                参考文档：<a href="https://open.wps.cn/docs/office/overview" target="_blank">金山开放平台</a> ·
+                <a href="https://docs.qq.com/open/docs" target="_blank">腾讯文档开放平台</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>数据统计</h3>
+          <div class="settings-card">
+            <div class="card-item">
+              <span class="label">总消息数</span>
+              <span class="value" id="stat-total">0</span>
+            </div>
+            <div class="card-item">
+              <span class="label">已同步</span>
+              <span class="value" id="stat-synced">0</span>
+            </div>
+            <div class="card-item">
+              <span class="label">最早消息</span>
+              <span class="value" id="stat-earliest">-</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Bottom Nav -->
+  <div class="bottom-nav">
+    <button class="tab-btn active" data-view="inbox" onclick="app.showView('inbox')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      收件箱
+    </button>
+    <button class="tab-btn" data-view="history" onclick="app.showView('history')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      历史
+    </button>
+    <button class="tab-btn" data-view="settings" onclick="app.showView('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      设置
+    </button>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
